@@ -1,0 +1,491 @@
+{
+  "dataset": "Resources/Data Sets/debug.csv",
+  "classical_independent": {
+    "options": {
+      "variables": [
+        "contNormal"
+      ],
+      "groupingVariable": "contBinom",
+      "boundstype": "cohensD",
+      "tests": "students",
+      "lowerbound": -0.05,
+      "upperbound": 0.05,
+      "alpha": 0.05
+    },
+    "main": [
+      {
+        "df": 98,
+        "p": 0.4489763204666978,
+        "statistic": "T-Test",
+        "t": 0.7601727079803362,
+        "variable": "contNormal"
+      },
+      {
+        "df": 98,
+        "p": 0.6955841878844917,
+        "statistic": "Upper bound",
+        "t": 0.5133934543952748,
+        "variable": ""
+      },
+      {
+        "df": 98,
+        "p": 0.1582188358736059,
+        "statistic": "Lower bound",
+        "t": 1.0069519615653975,
+        "variable": ""
+      }
+    ],
+    "bounds": [
+      {
+        "high": 0.05,
+        "low": -0.05,
+        "lower": -0.1787208931677915,
+        "statistic": "Cohen's d",
+        "upper": 0.4894548329022505,
+        "variable": "contNormal"
+      },
+      {
+        "high": 0.05303386984884158,
+        "low": -0.05303386984884158,
+        "lower": -0.1934950202330118,
+        "statistic": "Raw",
+        "upper": 0.5202234617206964,
+        "variable": ""
+      }
+    ],
+    "descriptives": [
+      {
+        "N": 58,
+        "level": "0",
+        "mean": -0.12013561482758621,
+        "sd": 1.1057598284695227,
+        "se": 0.14519337867591173,
+        "variable": "contNormal"
+      },
+      {
+        "N": 42,
+        "level": "1",
+        "mean": -0.28349983557142855,
+        "sd": 0.9946124072170456,
+        "se": 0.15347202634745047,
+        "variable": "contNormal"
+      }
+    ]
+  },
+  "classical_paired": {
+    "options": {
+      "pairs": [
+        [
+          "contNormal",
+          "contGamma"
+        ]
+      ],
+      "boundstype": "cohensD",
+      "lowerbound": -0.05,
+      "upperbound": 0.05,
+      "alpha": 0.05
+    },
+    "main": [
+      {
+        "df": 99,
+        "p": 3.4809614504484014e-20,
+        "separator": "-",
+        "statistic": "T-Test",
+        "t": -11.612172059608742,
+        "variable1": "contNormal",
+        "variable2": "contGamma"
+      },
+      {
+        "df": 99,
+        "p": 1.4777443450359633e-21,
+        "separator": "",
+        "statistic": "Upper bound",
+        "t": -12.112172059608742,
+        "variable1": "",
+        "variable2": ""
+      },
+      {
+        "df": 99,
+        "p": 1,
+        "separator": "",
+        "statistic": "Lower bound",
+        "t": -11.112172059608744,
+        "variable1": "",
+        "variable2": ""
+      }
+    ],
+    "bounds": [
+      {
+        "high": 0.05,
+        "low": -0.05,
+        "lower": -1.425195406664537,
+        "separator": "-",
+        "statistic": "Cohen's d",
+        "upper": -0.9070435944421198,
+        "variable1": "contNormal",
+        "variable2": "contGamma"
+      },
+      {
+        "high": 0.09566295488670436,
+        "low": -0.09566295488670436,
+        "lower": -2.539385232254672,
+        "separator": "",
+        "statistic": "Raw",
+        "upper": -1.9040335352453275,
+        "variable1": "",
+        "variable2": ""
+      }
+    ],
+    "descriptives": [
+      {
+        "N": 100,
+        "level": "contNormal",
+        "mean": -0.18874858754,
+        "sd": 1.0584136091931624,
+        "se": 0.10584136091931624
+      },
+      {
+        "N": 100,
+        "level": "contGamma",
+        "mean": 2.03296079621,
+        "sd": 1.5324111262104367,
+        "se": 0.15324111262104367
+      }
+    ]
+  },
+  "classical_one_sample": {
+    "options": {
+      "variables": [
+        "contGamma"
+      ],
+      "boundstype": "cohensD",
+      "mu": 0.0,
+      "lowerbound": -0.05,
+      "upperbound": 0.05,
+      "alpha": 0.05
+    },
+    "main": [
+      {
+        "df": 99,
+        "p": 1.0831541398115179e-23,
+        "statistic": "T-Test",
+        "t": 13.266418922690761,
+        "variable": "contGamma"
+      },
+      {
+        "df": 99,
+        "p": 1,
+        "statistic": "Upper bound",
+        "t": 12.766418922690761,
+        "variable": "contGamma"
+      },
+      {
+        "df": 99,
+        "p": 4.973925792083594e-25,
+        "statistic": "Lower bound",
+        "t": 13.766418922690761,
+        "variable": "contGamma"
+      }
+    ],
+    "bounds": [
+      {
+        "high": 0.05,
+        "low": -0.05,
+        "lower": 1.109390848326051,
+        "statistic": "Cohen's d",
+        "upper": 1.5651076725164543,
+        "variable": "contGamma"
+      },
+      {
+        "high": 0.07662055631052184,
+        "low": -0.07662055631052184,
+        "lower": 1.7785206080758154,
+        "statistic": "Raw",
+        "upper": 2.2874009843441843,
+        "variable": "contGamma"
+      }
+    ],
+    "descriptives": [
+      {
+        "N": 100,
+        "mean": 2.03296079621,
+        "sd": 1.5324111262104367,
+        "se": 0.15324111262104367,
+        "variable": "contGamma"
+      }
+    ]
+  },
+  "bayesian_independent": {
+    "options": {
+      "variables": [
+        "contNormal"
+      ],
+      "groupingVariable": "contBinom",
+      "boundstype": "cohensD",
+      "lowerbound": -0.05,
+      "upperbound": 0.05,
+      "priorWidth": 0.707
+    },
+    "main": [
+      {
+        "bf": 3.6138371105223235,
+        "error": 7.456935419236959e-06,
+        "statistic": "δ ∈ I vs. H₁",
+        "type": "Overlapping (inside vs. all)",
+        "variable": "contNormal"
+      },
+      {
+        "bf": 0.8769845567383442,
+        "error": 3.072819212350973e-05,
+        "statistic": "δ ∉ I vs. H₁",
+        "type": "Overlapping (outside vs. all)",
+        "variable": "contNormal"
+      },
+      {
+        "bf": 4.120753418923137,
+        "error": 1.3079234406531965e-05,
+        "statistic": "δ ∈ I vs. δ ∉ I",
+        "type": "Non-overlapping (inside vs. outside)",
+        "variable": "contNormal"
+      }
+    ],
+    "mass": [
+      {
+        "posteriorMass": 0.16243395115008236,
+        "priorMass": 0.044947778824100094,
+        "section": "δ ∈ I",
+        "variable": "contNormal"
+      },
+      {
+        "posteriorMass": 0.8375660488499177,
+        "priorMass": 0.9550522211758999,
+        "section": "δ ∉ I",
+        "variable": "contNormal"
+      }
+    ],
+    "descriptives": [
+      {
+        "N": 58,
+        "level": "0",
+        "lowerCI": -0.41088034054385886,
+        "mean": -0.12013561482758621,
+        "sd": 1.1057598284695227,
+        "se": 0.1451933786759117,
+        "upperCI": 0.1706091108886864,
+        "variable": "contNormal"
+      },
+      {
+        "N": 42,
+        "level": "1",
+        "lowerCI": -0.5934428805967629,
+        "mean": -0.28349983557142855,
+        "sd": 0.9946124072170456,
+        "se": 0.15347202634745044,
+        "upperCI": 0.026443209453905825,
+        "variable": "contNormal"
+      }
+    ]
+  },
+  "bayesian_paired_1": {
+    "options": {
+      "pairs": [
+        [
+          "contNormal",
+          "contGamma"
+        ]
+      ],
+      "boundstype": "cohensD",
+      "lowerbound": -1.5,
+      "upperbound": 0.0,
+      "priorWidth": 0.707
+    },
+    "main": [
+      {
+        "bf": 2.7704775513062976,
+        "error": 6.314539355616977e-06,
+        "separator": "-",
+        "statistic": "δ ∈ I vs. H₁",
+        "type": "Overlapping (inside vs. all)",
+        "variable1": "contNormal",
+        "variable2": "contGamma"
+      },
+      {
+        "bf": 0.004972148082314044,
+        "error": 0.0035184570616076877,
+        "separator": " ",
+        "statistic": "δ ∉ I vs. H₁",
+        "type": "Overlapping (outside vs. all)",
+        "variable1": " ",
+        "variable2": " "
+      },
+      {
+        "bf": 557.1993242037381,
+        "error": 6.279364949545502e-08,
+        "separator": " ",
+        "statistic": "δ ∈ I vs. δ ∉ I",
+        "type": "Non-overlapping (inside vs. outside)",
+        "variable1": " ",
+        "variable2": " "
+      }
+    ],
+    "mass": [
+      {
+        "posteriorMass": 0.9968168290138775,
+        "priorMass": 0.35979964123653413,
+        "section": "δ ∈ I",
+        "separator": "-",
+        "variable1": "contNormal",
+        "variable2": "contGamma"
+      },
+      {
+        "posteriorMass": 0.00318317098612253,
+        "priorMass": 0.6402003587634659,
+        "section": "δ ∉ I",
+        "separator": " ",
+        "variable1": " ",
+        "variable2": " "
+      }
+    ],
+    "descriptives": [
+      {
+        "N": 100,
+        "lowerCI": -0.39876081005508346,
+        "mean": -0.18874858754,
+        "sd": 1.0584136091931624,
+        "se": 0.10584136091931624,
+        "upperCI": 0.021263634975083406,
+        "variable": "contNormal"
+      },
+      {
+        "N": 100,
+        "lowerCI": 1.7288971828673616,
+        "mean": 2.03296079621,
+        "sd": 1.5324111262104367,
+        "se": 0.15324111262104367,
+        "upperCI": 2.337024409552638,
+        "variable": "contGamma"
+      }
+    ]
+  },
+  "bayesian_paired_2": {
+    "options": {
+      "pairs": [
+        [
+          "contNormal",
+          "contcor1"
+        ]
+      ],
+      "boundstype": "cohensD",
+      "lowerbound": -0.5,
+      "upperbound": 0.5,
+      "priorWidth": 0.707
+    },
+    "main": [
+      {
+        "bf": 2.550506488826454,
+        "error": 2.2408355959281815e-05,
+        "separator": "-",
+        "statistic": "δ ∈ I vs. H₁",
+        "type": "Overlapping (inside vs. all)",
+        "variable1": "contNormal",
+        "variable2": "contcor1"
+      },
+      {
+        "bf": 0.0008686288533802055,
+        "error": 0.06579640666514339,
+        "separator": " ",
+        "statistic": "δ ∉ I vs. H₁",
+        "type": "Overlapping (outside vs. all)",
+        "variable1": " ",
+        "variable2": " "
+      },
+      {
+        "bf": 2936.244264626192,
+        "error": 3.892908908609292e-08,
+        "separator": " ",
+        "statistic": "δ ∈ I vs. δ ∉ I",
+        "type": "Non-overlapping (inside vs. outside)",
+        "variable1": " ",
+        "variable2": " "
+      }
+    ],
+    "mass": [
+      {
+        "posteriorMass": 0.9994717623648866,
+        "priorMass": 0.3918718759365973,
+        "section": "δ ∈ I",
+        "separator": "-",
+        "variable1": "contNormal",
+        "variable2": "contcor1"
+      },
+      {
+        "posteriorMass": 0.0005282376351134488,
+        "priorMass": 0.6081281240634027,
+        "section": "δ ∉ I",
+        "separator": " ",
+        "variable1": " ",
+        "variable2": " "
+      }
+    ]
+  },
+  "bayesian_one_sample": {
+    "options": {
+      "variables": [
+        "contNormal"
+      ],
+      "boundstype": "cohensD",
+      "mu": 0.0,
+      "lowerbound": -0.05,
+      "upperbound": 0.05,
+      "priorWidth": 0.707
+    },
+    "main": [
+      {
+        "bf": 2.134984198020312,
+        "error": 4.143036895844951e-05,
+        "statistic": "δ ∈ I vs. H₁",
+        "type": "Overlapping (inside vs. all)",
+        "variable": "contNormal"
+      },
+      {
+        "bf": 0.9465840531330801,
+        "error": 9.344461567007334e-05,
+        "statistic": "δ ∉ I vs. H₁",
+        "type": "Overlapping (outside vs. all)",
+        "variable": "contNormal"
+      },
+      {
+        "bf": 2.2554618271391424,
+        "error": 7.843465314297616e-05,
+        "statistic": "δ ∈ I vs. δ ∉ I",
+        "type": "Non-overlapping (inside vs. outside)",
+        "variable": "contNormal"
+      }
+    ],
+    "mass": [
+      {
+        "posteriorMass": 0.09596279752556569,
+        "priorMass": 0.044947778824100094,
+        "section": "δ ∈ I",
+        "variable": "contNormal"
+      },
+      {
+        "posteriorMass": 0.9040372024744343,
+        "priorMass": 0.9550522211758999,
+        "section": "δ ∉ I",
+        "variable": "contNormal"
+      }
+    ],
+    "descriptives": [
+      {
+        "N": 100,
+        "lowerCI": -0.39876081005508346,
+        "mean": -0.18874858754,
+        "sd": 1.0584136091931624,
+        "se": 0.10584136091931624,
+        "upperCI": 0.021263634975083406,
+        "variable": "contNormal"
+      }
+    ]
+  }
+}
