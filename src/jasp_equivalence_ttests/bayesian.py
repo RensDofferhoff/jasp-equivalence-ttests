@@ -98,6 +98,120 @@ def _prior_density_vec(
     return np.where(np.isfinite(d) & (d >= 0.0), d, 0.0)
 
 
+def _narrow_interval_equivalence_bf(
+    jb: Any,
+    t_stat: float,
+    n1: int,
+    n2: int | None,
+    eff_lo: float,
+    eff_hi: float,
+    sd_ref: float,
+    lower_smd: float,
+    upper_smd: float,
+    prior_spec: PriorSpec,
+    alternative: Alternative,
+) -> BayesEquivalenceResult:
+    """Exact midpoint Savage-Dickey limit for microscopic intervals (`width <= 1e-9`)."""
+    p_type = "cauchy" if prior_spec.prior_type == "default" else prior_spec.prior_type
+    loc = 0.0 if prior_spec.prior_type == "default" else float(prior_spec.location)
+    sc = max(float(prior_spec.scale), 1e-12)
+    p_df = max(float(prior_spec.df), 1e-12)
+    base_alt = jb.informed_ttest_bf(
+        float(t_stat),
+        int(n1),
+        int(n2) if n2 is not None else None,
+        prior_type=p_type,
+        location=loc,
+        scale=sc,
+        df=p_df,
+        alternative=alternative,
+    )
+    base_two = (
+        base_alt
+        if alternative == "twoSided"
+        else jb.informed_ttest_bf(
+            float(t_stat),
+            int(n1),
+            int(n2) if n2 is not None else None,
+            prior_type=p_type,
+            location=loc,
+            scale=sc,
+            df=p_df,
+            alternative="twoSided",
+        )
+    )
+    df_t = float(base_alt["df"])
+    n_eff = float(base_alt["n_eff"])
+    log_bf10_alt = float(base_alt["log_bf10"])
+    log_bf10_two = float(base_two["log_bf10"])
+
+    mid = 0.5 * (eff_lo + eff_hi)
+    width = eff_hi - eff_lo
+    if p_type == "cauchy":
+        dist = stats.cauchy(loc=loc, scale=sc)
+    elif p_type == "t":
+        dist = stats.t(df=p_df, loc=loc, scale=sc)
+    else:
+        dist = stats.norm(loc=loc, scale=sc)
+
+    log_pr_mid = float(dist.logpdf(mid))
+    if alternative == "greater":
+        log_pr_mid -= math.log(max(1e-300, float(dist.sf(0.0))))
+    elif alternative == "less":
+        log_pr_mid -= math.log(max(1e-300, float(dist.cdf(0.0))))
+
+    log_prior_prob_in = log_pr_mid + math.log(width)
+    prior_prob_in = math.exp(log_prior_prob_in) if log_prior_prob_in > -745.0 else 0.0
+    prior_prob_in = min(max(prior_prob_in, 0.0), 1.0)
+    prior_prob_out = max(0.0, 1.0 - prior_prob_in)
+    log_prior_prob_out = math.log1p(-prior_prob_in) if prior_prob_in < 1.0 else -math.inf
+
+    ncp = math.sqrt(n_eff) * mid
+    if abs(ncp) <= 1e-15:
+        log_lr = 0.0
+    else:
+        log_lr = float(stats.nct.logpdf(float(t_stat), df=df_t, nc=ncp) - stats.t.logpdf(float(t_stat), df=df_t))
+    log_bf_in_all = log_lr - log_bf10_alt
+    log_post_prob_in = log_prior_prob_in + log_bf_in_all
+    post_prob_in = math.exp(log_post_prob_in) if log_post_prob_in > -745.0 else 0.0
+    post_prob_in = min(max(post_prob_in, 0.0), 1.0)
+    post_prob_out = max(0.0, 1.0 - post_prob_in)
+    log_post_prob_out = math.log1p(-post_prob_in) if post_prob_in < 1.0 else -math.inf
+
+    log_bf_out_all = log_post_prob_out - log_prior_prob_out
+    log_bf_in_out = log_bf_in_all - log_bf_out_all
+
+    def _safe_exp_val(lv: float) -> float:
+        if math.isnan(lv):
+            return float("nan")
+        if lv > 709.782712893384:
+            return float("inf")
+        if lv < -745.1332191019412:
+            return 0.0
+        return math.exp(lv)
+
+    return BayesEquivalenceResult(
+        prior_prob_in=prior_prob_in,
+        prior_prob_out=prior_prob_out,
+        post_prob_in=post_prob_in,
+        post_prob_out=post_prob_out,
+        bf_in_all=_safe_exp_val(log_bf_in_all),
+        bf_out_all=_safe_exp_val(log_bf_out_all),
+        bf_in_out=_safe_exp_val(log_bf_in_out),
+        log_bf_in_out=float(log_bf_in_out),
+        log_bf10=log_bf10_two,
+        t_stat=float(t_stat),
+        df=df_t,
+        n_eff=n_eff,
+        n1=int(n1),
+        n2=int(n2) if n2 is not None else None,
+        sd_ref=float(sd_ref),
+        lower_smd=float(lower_smd),
+        upper_smd=float(upper_smd),
+        prior_spec=prior_spec,
+    )
+
+
 @jasp.step(cache="auto")
 def compute_equivalence_bf_step(
     t_stat: float,
@@ -111,6 +225,24 @@ def compute_equivalence_bf_step(
 ) -> BayesEquivalenceResult:
     """Evaluate exact log-space Bayesian equivalence t-test via pure-Rust `jaspbayes_rs`."""
     jb = import_jaspbayes()
+    sup_lo = 0.0 if alternative == "greater" else -math.inf
+    sup_hi = 0.0 if alternative == "less" else math.inf
+    eff_lo = max(float(lower_smd), sup_lo)
+    eff_hi = min(float(upper_smd), sup_hi)
+    if math.isfinite(eff_lo) and math.isfinite(eff_hi) and 0.0 < (eff_hi - eff_lo) <= 1e-9:
+        return _narrow_interval_equivalence_bf(
+            jb,
+            float(t_stat),
+            int(n1),
+            int(n2) if n2 is not None else None,
+            eff_lo,
+            eff_hi,
+            float(sd_ref),
+            float(lower_smd),
+            float(upper_smd),
+            prior_spec,
+            alternative,
+        )
     res = jb.equivalence_ttest_bf(
         float(t_stat),
         int(n1),
