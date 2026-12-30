@@ -13,6 +13,7 @@ from scipy import stats
 import jasp
 import jasp_bayes as jbayes
 import jasp_graphs as jg
+from jasp_stats import safe_mean_and_std
 
 from ._common import (
     Alternative,
@@ -181,23 +182,14 @@ def _narrow_interval_equivalence_bf(
     log_bf_out_all = log_post_prob_out - log_prior_prob_out
     log_bf_in_out = log_bf_in_all - log_bf_out_all
 
-    def _safe_exp_val(lv: float) -> float:
-        if math.isnan(lv):
-            return float("nan")
-        if lv > 709.782712893384:
-            return float("inf")
-        if lv < -745.1332191019412:
-            return 0.0
-        return math.exp(lv)
-
     return BayesEquivalenceResult(
         prior_prob_in=prior_prob_in,
         prior_prob_out=prior_prob_out,
         post_prob_in=post_prob_in,
         post_prob_out=post_prob_out,
-        bf_in_all=_safe_exp_val(log_bf_in_all),
-        bf_out_all=_safe_exp_val(log_bf_out_all),
-        bf_in_out=_safe_exp_val(log_bf_in_out),
+        bf_in_all=jbayes.safe_exp(log_bf_in_all),
+        bf_out_all=jbayes.safe_exp(log_bf_out_all),
+        bf_in_out=jbayes.safe_exp(log_bf_in_out),
         log_bf_in_out=float(log_bf_in_out),
         log_bf10=log_bf10_two,
         t_stat=float(t_stat),
@@ -372,14 +364,16 @@ def _eval_seq_ind_prefix(
     n1, n2 = len(g1), len(g2)
     if n1 < 2 or n2 < 2:
         return (1.0, 0.0)
-    s1 = float(np.std(g1, ddof=1))
-    s2 = float(np.std(g2, ddof=1))
-    if not (math.isfinite(s1) and math.isfinite(s2)) or (s1 == 0.0 and s2 == 0.0):
+    m1, s1 = safe_mean_and_std(g1, ddof=1)
+    m2, s2 = safe_mean_and_std(g2, ddof=1)
+    s_max = max(abs(s1), abs(s2))
+    if not (math.isfinite(s1) and math.isfinite(s2) and math.isfinite(s_max)) or s_max <= 0.0:
         return (1.0, 0.0)
-    sp = math.sqrt(((n1 - 1) * s1**2 + (n2 - 1) * s2**2) / (n1 + n2 - 2))
+    u1, u2 = s1 / s_max, s2 / s_max
+    sp = s_max * math.sqrt(((n1 - 1) * (u1 * u1) + (n2 - 1) * (u2 * u2)) / (n1 + n2 - 2))
     if sp <= 0.0:
         return (1.0, 0.0)
-    t_val = (float(np.mean(g1)) - float(np.mean(g2))) / (sp * math.sqrt(1.0 / n1 + 1.0 / n2))
+    t_val = (m1 - m2) / (sp * math.sqrt(1.0 / n1 + 1.0 / n2))
     if not math.isfinite(t_val):
         return (1.0, 0.0)
     res = jb.equivalence_ttest_bf(
@@ -463,10 +457,10 @@ def compute_sequential_one_or_paired_step(
         if k < 2:
             return (1.0, 0.0)
         dk = d[:k]
-        sd = float(np.std(dk, ddof=1))
+        mean_k, sd = safe_mean_and_std(dk, ddof=1)
         if not math.isfinite(sd) or sd <= 0.0:
             return (1.0, 0.0)
-        t_val = float(np.mean(dk)) / (sd / math.sqrt(k))
+        t_val = mean_k / (sd / math.sqrt(k))
         if not math.isfinite(t_val):
             return (1.0, 0.0)
         res = jb.equivalence_ttest_bf(
@@ -505,9 +499,9 @@ def _main_bayes_rows(
     t2 = "Overlapping (outside vs. all)" if in_first else "Overlapping (all vs. outside)"
     t3 = "Non-overlapping (inside vs. outside)" if in_first else "Non-overlapping (outside vs. inside)"
 
-    bf1 = jg.bf_display_value(res.bf_in_all, bf_type, allow_nan=True)
-    bf2 = jg.bf_display_value(res.bf_out_all, bf_type, allow_nan=True)
-    bf3 = jg.bf_display_value(res.bf_in_out, bf_type, log_bf10=res.log_bf_in_out, allow_nan=True)
+    bf1 = jbayes.recode_bf(res.bf_in_all, bf_type)
+    bf2 = jbayes.recode_bf(res.bf_out_all, bf_type)
+    bf3 = jbayes.recode_bf(res.bf_in_out, bf_type, log_bf10=res.log_bf_in_out)
 
     if d1 is not None and d2 is not None:
         return [
@@ -674,8 +668,12 @@ def _emit_prior_posterior_plot(
 
 
 def _pooled_t_and_sd(split_n1: int, split_n2: int, m1: float, m2: float, s1: float, s2: float) -> tuple[float, float]:
-    sp2 = ((split_n1 - 1) * s1**2 + (split_n2 - 1) * s2**2) / (split_n1 + split_n2 - 2)
-    sp = math.sqrt(max(sp2, 0.0))
+    s_max = max(abs(s1), abs(s2))
+    if not math.isfinite(s_max) or s_max <= 0.0:
+        raise ValueError("Pooled standard error is 0.")
+    u1, u2 = s1 / s_max, s2 / s_max
+    sp2_u = ((split_n1 - 1) * (u1 * u1) + (split_n2 - 1) * (u2 * u2)) / (split_n1 + split_n2 - 2)
+    sp = s_max * math.sqrt(max(sp2_u, 0.0))
     se_diff = sp * math.sqrt(1.0 / split_n1 + 1.0 / split_n2)
     if se_diff <= 0.0:
         raise ValueError("Pooled standard error is 0.")

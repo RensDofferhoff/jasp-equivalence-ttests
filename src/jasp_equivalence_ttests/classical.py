@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from scipy import stats
 
 import jasp
-from jasp_stats import noncentral_t_ci_for_d, t_ci
+from jasp_stats import noncentral_t_ci_for_d, safe_mean_and_std, t_ci
 
 from ._common import (
     BoundsType,
@@ -125,12 +125,15 @@ def compute_tost_independent(
 ) -> ClassicalTOSTResult:
     """Compute Student or Welch independent-samples TOST from sufficient stats."""
     n1, n2 = split.n1, split.n2
-    v1, v2 = split.sd1**2, split.sd2**2
+    s_max = max(abs(split.sd1), abs(split.sd2))
+    if not math.isfinite(s_max) or s_max <= 0.0:
+        raise ValueError("Cannot compute TOST because variance/SE is 0.")
+    u1, u2 = split.sd1 / s_max, split.sd2 / s_max
     if test_type == "welchs":
-        sd_ref = math.sqrt(0.5 * (v1 + v2))
-        s1n = v1 / n1
-        s2n = v2 / n2
-        se_diff = math.sqrt(s1n + s2n)
+        sd_ref = s_max * math.sqrt(0.5 * (u1 * u1 + u2 * u2))
+        s1n = (u1 * u1) / n1
+        s2n = (u2 * u2) / n2
+        se_diff = s_max * math.sqrt(s1n + s2n)
         denom = (s1n**2) / (n1 - 1) + (s2n**2) / (n2 - 1)
         if denom <= 0.0 or se_diff <= 0.0 or sd_ref <= 0.0:
             raise ValueError("Cannot compute Welch TOST because variance/SE is 0.")
@@ -138,8 +141,8 @@ def compute_tost_independent(
         scale_factor = se_diff / sd_ref
     else:
         df = float(n1 + n2 - 2)
-        sp2 = ((n1 - 1) * v1 + (n2 - 1) * v2) / df
-        sd_ref = math.sqrt(max(sp2, 0.0))
+        sp2_u = ((n1 - 1) * (u1 * u1) + (n2 - 1) * (u2 * u2)) / df
+        sd_ref = s_max * math.sqrt(max(sp2_u, 0.0))
         scale_factor = math.sqrt(1.0 / n1 + 1.0 / n2)
         se_diff = sd_ref * scale_factor
         if se_diff <= 0.0 or sd_ref <= 0.0:
@@ -583,7 +586,6 @@ def equivalence_paired(data: jasp.Dataset, opts: EquivalencePairedOptions) -> ja
     report.table("equivalence_paired_bounds", "Equivalence Bounds", columns=bounds_cols, rows=bounds_rows, footnotes=bounds_fns)
 
     if opts.descriptives:
-        import numpy as np
         from ._common import extract_one_sample
 
         desc_rows: list[dict[str, Any]] = []
@@ -594,8 +596,7 @@ def equivalence_paired(data: jasp.Dataset, opts: EquivalencePairedOptions) -> ja
                 listwise_vars if use_listwise else None,
             )
             n = len(vals)
-            mean = float(np.mean(vals)) if n >= 1 else float("nan")
-            sd = float(np.std(vals, ddof=1)) if n >= 2 else float("nan")
+            mean, sd = safe_mean_and_std(vals, ddof=1)
             se = sd / math.sqrt(n) if (n >= 2 and math.isfinite(sd)) else float("nan")
             desc_rows.append({"level": col_display_map[var], "N": n, "mean": mean, "sd": sd, "se": se})
         report.table(

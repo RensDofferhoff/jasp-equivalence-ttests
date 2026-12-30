@@ -13,6 +13,7 @@ from scipy import stats
 import jasp
 import jasp_bayes as jbayes
 import jasp_graphs as jg
+from jasp_stats import safe_mean_and_std
 
 BoundsType = Literal["raw", "cohensD"]
 EquivalenceRegion = Literal["region", "lower", "upper"]
@@ -166,8 +167,8 @@ def check_and_summarize_independent(
     n1, n2 = len(x), len(y)
     if n1 < 2 or n2 < 2:
         return None, f"Number of observations is < 2 in '{disp_var}' after grouping on '{disp_group}'."
-    sd1 = float(np.std(x, ddof=1))
-    sd2 = float(np.std(y, ddof=1))
+    mean1, sd1 = safe_mean_and_std(x, ddof=1)
+    mean2, sd2 = safe_mean_and_std(y, ddof=1)
     if not (math.isfinite(sd1) and math.isfinite(sd2)) or (sd1 == 0.0 and sd2 == 0.0):
         return None, f"The variance in '{disp_var}' is equal to 0 after grouping on '{disp_group}'."
     return (
@@ -178,8 +179,8 @@ def check_and_summarize_independent(
             level2=level2,
             n1=n1,
             n2=n2,
-            mean1=float(np.mean(x)),
-            mean2=float(np.mean(y)),
+            mean1=mean1,
+            mean2=mean2,
             sd1=sd1,
             sd2=sd2,
             se1=sd1 / math.sqrt(n1),
@@ -229,10 +230,10 @@ def check_and_summarize_one_sample(
     n = len(x)
     if n < 2:
         return None, f"Number of observations is < 2 in '{disp_var}'."
-    sd = float(np.std(x, ddof=1))
+    mean, sd = safe_mean_and_std(x, ddof=1)
     if not math.isfinite(sd) or sd == 0.0:
         return None, f"The variance in '{disp_var}' is equal to 0."
-    return OneSampleSummary(var=var, n=n, mean=float(np.mean(x)), sd=sd, se=sd / math.sqrt(n)), None
+    return OneSampleSummary(var=var, n=n, mean=mean, sd=sd, se=sd / math.sqrt(n)), None
 
 
 def extract_paired(
@@ -277,24 +278,24 @@ def check_and_summarize_paired(
     if n < 2:
         return None, f"Number of observations is < 2 in '{disp1} - {disp2}'."
     diff = x - y
-    sd_diff = float(np.std(diff, ddof=1))
+    mean_diff, sd_diff = safe_mean_and_std(diff, ddof=1)
     if not math.isfinite(sd_diff) or sd_diff == 0.0:
         return None, f"The variance of the difference between '{disp1}' and '{disp2}' is equal to 0."
-    sd1 = float(np.std(x, ddof=1))
-    sd2 = float(np.std(y, ddof=1))
+    mean1, sd1 = safe_mean_and_std(x, ddof=1)
+    mean2, sd2 = safe_mean_and_std(y, ddof=1)
     return (
         PairedSummary(
             var1=var1,
             var2=var2,
             n=n,
-            mean_diff=float(np.mean(diff)),
+            mean_diff=mean_diff,
             sd_diff=sd_diff,
             se_diff=sd_diff / math.sqrt(n),
-            mean1=float(np.mean(x)),
+            mean1=mean1,
             sd1=sd1,
             se1=sd1 / math.sqrt(n),
             n1=n,
-            mean2=float(np.mean(y)),
+            mean2=mean2,
             sd2=sd2,
             se2=sd2 / math.sqrt(n),
             n2=n,
@@ -309,10 +310,9 @@ def posterior_summary_group_mean(values: np.ndarray, ci_level: float = 0.95) -> 
     n = len(arr)
     if n == 0:
         return {"mean": float("nan"), "sd": float("nan"), "se": float("nan"), "ci_lower": None, "ci_upper": None}
-    mean = float(np.mean(arr))
+    mean, sd = safe_mean_and_std(arr, ddof=1)
     if n < 2:
         return {"mean": mean, "sd": float("nan"), "se": float("nan"), "ci_lower": None, "ci_upper": None}
-    sd = float(np.std(arr, ddof=1))
     se = sd / math.sqrt(n)
     if not math.isfinite(se) or se <= 0.0:
         return {"mean": mean, "sd": sd, "se": se, "ci_lower": None, "ci_upper": None}
@@ -481,11 +481,7 @@ def resolve_prior_and_bounds_smd(
 
 def equivalence_bf_header(bf_type: jg.BFType) -> str:
     """Column header for the equivalence Bayes factor table matching JASP conventions."""
-    if bf_type == "BF01":
-        return "BF₀₁"
-    if bf_type == "LogBF10":
-        return "log(BF₁₀)"
-    return "BF₁₀"
+    return jbayes.bf_header(bf_type)
 
 
 # ── Classical Option Models ─────────────────────────────────────────────────
