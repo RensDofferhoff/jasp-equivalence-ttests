@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 import numpy as np
 import polars as pl
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, Field, field_validator
 from scipy import stats
 
 import jasp
@@ -27,52 +27,6 @@ PriorType = Literal["default", "cauchy", "normal", "t"]
 
 def import_jaspbayes() -> Any:
     return jbayes.import_jaspbayes("Bayesian Equivalence T-Tests")
-
-
-def unwrap_qml(val: Any) -> Any:
-    if isinstance(val, dict) and "value" in val and ("types" in val or "optionKey" in val):
-        return val["value"]
-    return val
-
-
-def coerce_str_list(val: Any) -> list[str]:
-    v = unwrap_qml(val)
-    if v is None:
-        return []
-    if isinstance(v, str):
-        return [v] if v else []
-    if isinstance(v, list):
-        out: list[str] = []
-        for item in v:
-            u = unwrap_qml(item)
-            if isinstance(u, str) and u:
-                out.append(u)
-        return out
-    return []
-
-
-def coerce_single_str(val: Any) -> str:
-    v = unwrap_qml(val)
-    if v is None:
-        return ""
-    if isinstance(v, list):
-        return str(unwrap_qml(v[0])) if v else ""
-    return str(v)
-
-
-def coerce_pairs(val: Any) -> list[tuple[str, str]]:
-    """Coerce JASP QML `pairs` (`[[a, b], ...]` or wrapped `{'value': ...}`)."""
-    v = unwrap_qml(val)
-    if not isinstance(v, list):
-        return []
-    pairs: list[tuple[str, str]] = []
-    for item in v:
-        u = unwrap_qml(item)
-        if isinstance(u, (list, tuple)) and len(u) >= 2:
-            a = str(unwrap_qml(u[0]) or "")
-            b = str(unwrap_qml(u[1]) or "")
-            pairs.append((a, b))
-    return pairs
 
 
 def normalize_alternative(val: Any) -> Alternative:
@@ -534,191 +488,98 @@ def equivalence_bf_header(bf_type: jg.BFType) -> str:
     return "BF₁₀"
 
 
-def _apply_qml_unwrap(data: dict[str, Any]) -> dict[str, Any]:
-    out = dict(data)
-    for k, v in list(out.items()):
-        if isinstance(v, dict) and "value" in v and ("types" in v or "optionKey" in v):
-            out[k] = v["value"]
-    return out
-
-
 # ── Classical Option Models ─────────────────────────────────────────────────
 
 
-class _ClassicalCommonOptions(BaseModel):
-    model_config = ConfigDict(populate_by_name=True, extra="ignore")
-
+class _ClassicalCommonOptions(jasp.OptionsModel):
     equivalenceRegion: EquivalenceRegion = "region"
-    lowerbound: float = -0.05
-    upperbound: float = 0.05
-    lower_max: float = 0.05
-    upper_min: float = -0.05
+    lowerbound: jasp.QmlFloat = -0.05
+    upperbound: jasp.QmlFloat = 0.05
+    lower_max: jasp.QmlFloat = Field(default=0.05, alias="lower_max")
+    upper_min: jasp.QmlFloat = Field(default=-0.05, alias="upper_min")
     boundstype: BoundsType = "raw"
-    alpha: float = Field(default=0.05, gt=0.0, lt=0.5)
-    descriptives: bool = False
-    equivalenceboundsplot: bool = False
+    alpha: jasp.QmlFloat = Field(default=0.05, gt=0.0, lt=0.5)
+    descriptives: jasp.QmlBool = False
+    equivalenceboundsplot: jasp.QmlBool = False
     missingValues: MissingValues = "excludeAnalysisByAnalysis"
-    plotWidth: int = Field(default=350, ge=100, le=2000)
-    plotHeight: int = Field(default=300, ge=100, le=2000)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _unwrap(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        return _apply_qml_unwrap(data)
+    plotWidth: jasp.QmlInt = Field(default=350, ge=100, le=2000)
+    plotHeight: jasp.QmlInt = Field(default=300, ge=100, le=2000)
 
 
 class EquivalenceIndependentOptions(_ClassicalCommonOptions):
-    variables: list[str] = Field(default_factory=list)
-    groupingVariable: str = ""
+    variables: jasp.QmlVars = Field(default_factory=list)
+    groupingVariable: jasp.QmlVar = ""
     tests: ClassicalTestType = "students"
-
-    @model_validator(mode="before")
-    @classmethod
-    def _coerce_vars(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        out = _apply_qml_unwrap(data)
-        if "variables" in out:
-            out["variables"] = coerce_str_list(out["variables"])
-        if "groupingVariable" in out:
-            out["groupingVariable"] = coerce_single_str(out["groupingVariable"])
-        return out
 
 
 class EquivalencePairedOptions(_ClassicalCommonOptions):
-    pairs: list[tuple[str, str]] = Field(default_factory=list)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _coerce_pairs_field(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        out = _apply_qml_unwrap(data)
-        if "pairs" in out:
-            out["pairs"] = coerce_pairs(out["pairs"])
-        return out
+    pairs: jasp.QmlPairs = Field(default_factory=list)
 
 
 class EquivalenceOneSampleOptions(_ClassicalCommonOptions):
-    variables: list[str] = Field(default_factory=list)
-    mu: float = 0.0
-
-    @model_validator(mode="before")
-    @classmethod
-    def _coerce_vars(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        out = _apply_qml_unwrap(data)
-        if "variables" in out:
-            out["variables"] = coerce_str_list(out["variables"])
-        return out
+    variables: jasp.QmlVars = Field(default_factory=list)
+    mu: jasp.QmlFloat = 0.0
 
 
 # ── Bayesian Option Models ──────────────────────────────────────────────────
 
 
-class _BayesianCommonOptions(BaseModel):
-    model_config = ConfigDict(populate_by_name=True, extra="ignore")
-
+class _BayesianCommonOptions(jasp.OptionsModel):
     alternative: AlternativeQML = "twoSided"
     bayesFactorType: jg.BFType = "BF10"
     boundstype: BoundsType = "cohensD"
     equivalenceRegion: EquivalenceRegion = "region"
-    lowerbound: float = -0.05
-    upperbound: float = 0.05
-    lower_max: float = 0.05
-    upper_min: float = -0.05
-    upperbound_greater: float = 0.05
-    lowerbound_less: float = -0.05
-    descriptives: bool = False
-    massPriorPosterior: bool = False
-    priorandposterior: bool = False
-    priorandposteriorAdditionalInfo: bool = True
-    plotSequentialAnalysis: bool = False
-    plotSequentialAnalysisRobustness: bool = False
+    lowerbound: jasp.QmlFloat = -0.05
+    upperbound: jasp.QmlFloat = 0.05
+    lower_max: jasp.QmlFloat = Field(default=0.05, alias="lower_max")
+    upper_min: jasp.QmlFloat = Field(default=-0.05, alias="upper_min")
+    upperbound_greater: jasp.QmlFloat = Field(default=0.05, alias="upperbound_greater")
+    lowerbound_less: jasp.QmlFloat = Field(default=-0.05, alias="lowerbound_less")
+    descriptives: jasp.QmlBool = False
+    massPriorPosterior: jasp.QmlBool = False
+    priorandposterior: jasp.QmlBool = False
+    priorandposteriorAdditionalInfo: jasp.QmlBool = True
+    plotSequentialAnalysis: jasp.QmlBool = False
+    plotSequentialAnalysisRobustness: jasp.QmlBool = False
     missingValues: MissingValues = "excludeAnalysisByAnalysis"
     effectSizeStandardized: EffectSizeStandardized = "default"
     defaultStandardizedEffectSize: Literal["cauchy"] = "cauchy"
-    priorWidth: float = Field(default=0.707, gt=0.0)
+    priorWidth: jasp.QmlFloat = Field(default=0.707, gt=0.0)
     informativeStandardizedEffectSize: InformativePriorDist = "cauchy"
-    informativeCauchyLocation: float = 0.0
-    informativeCauchyScale: float = Field(default=0.707, gt=0.0)
-    informativeNormalMean: float = 0.0
-    informativeNormalStd: float = Field(default=0.707, gt=0.0)
-    informativeTLocation: float = 0.0
-    informativeTScale: float = Field(default=0.707, gt=0.0)
-    informativeTDf: float = Field(default=1.0, gt=0.0)
+    informativeCauchyLocation: jasp.QmlFloat = 0.0
+    informativeCauchyScale: jasp.QmlFloat = Field(default=0.707, gt=0.0)
+    informativeNormalMean: jasp.QmlFloat = 0.0
+    informativeNormalStd: jasp.QmlFloat = Field(default=0.707, gt=0.0)
+    informativeTLocation: jasp.QmlFloat = 0.0
+    informativeTScale: jasp.QmlFloat = Field(default=0.707, gt=0.0)
+    informativeTDf: jasp.QmlFloat = Field(default=1.0, gt=0.0)
     rawEffectSize: InformativePriorDist = "cauchy"
-    rawCauchyLocation: float = 0.0
-    rawCauchyScale: float = Field(default=0.707, gt=0.0)
-    rawNormalMean: float = 0.0
-    rawNormalStd: float = Field(default=0.707, gt=0.0)
-    rawTLocation: float = 0.0
-    rawTScale: float = Field(default=0.707, gt=0.0)
-    rawTDf: float = Field(default=1.0, gt=0.0)
-    plotWidth: int = Field(default=350, ge=100, le=2000)
-    plotHeight: int = Field(default=300, ge=100, le=2000)
+    rawCauchyLocation: jasp.QmlFloat = 0.0
+    rawCauchyScale: jasp.QmlFloat = Field(default=0.707, gt=0.0)
+    rawNormalMean: jasp.QmlFloat = 0.0
+    rawNormalStd: jasp.QmlFloat = Field(default=0.707, gt=0.0)
+    rawTLocation: jasp.QmlFloat = 0.0
+    rawTScale: jasp.QmlFloat = Field(default=0.707, gt=0.0)
+    rawTDf: jasp.QmlFloat = Field(default=1.0, gt=0.0)
+    plotWidth: jasp.QmlInt = Field(default=350, ge=100, le=2000)
+    plotHeight: jasp.QmlInt = Field(default=300, ge=100, le=2000)
 
-    @model_validator(mode="before")
+    @field_validator("alternative", mode="before")
     @classmethod
-    def _unwrap(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        out = _apply_qml_unwrap(data)
-        if out.get("alternative") == "two-sided":
-            out["alternative"] = "twoSided"
-        return out
+    def _v_alternative(cls, v: Any) -> str:
+        s = jasp.qml.coerce_single_str(v, "twoSided")
+        return "twoSided" if s == "two-sided" else s
 
 
 class EquivalenceBayesianIndependentOptions(_BayesianCommonOptions):
-    variables: list[str] = Field(default_factory=list)
-    groupingVariable: str = ""
-
-    @model_validator(mode="before")
-    @classmethod
-    def _coerce_vars(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        out = _apply_qml_unwrap(data)
-        if "variables" in out:
-            out["variables"] = coerce_str_list(out["variables"])
-        if "groupingVariable" in out:
-            out["groupingVariable"] = coerce_single_str(out["groupingVariable"])
-        if out.get("alternative") == "two-sided":
-            out["alternative"] = "twoSided"
-        return out
+    variables: jasp.QmlVars = Field(default_factory=list)
+    groupingVariable: jasp.QmlVar = ""
 
 
 class EquivalenceBayesianPairedOptions(_BayesianCommonOptions):
-    pairs: list[tuple[str, str]] = Field(default_factory=list)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _coerce_pairs_field(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        out = _apply_qml_unwrap(data)
-        if "pairs" in out:
-            out["pairs"] = coerce_pairs(out["pairs"])
-        if out.get("alternative") == "two-sided":
-            out["alternative"] = "twoSided"
-        return out
+    pairs: jasp.QmlPairs = Field(default_factory=list)
 
 
 class EquivalenceBayesianOneSampleOptions(_BayesianCommonOptions):
-    variables: list[str] = Field(default_factory=list)
-    mu: float = 0.0
-
-    @model_validator(mode="before")
-    @classmethod
-    def _coerce_vars(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        out = _apply_qml_unwrap(data)
-        if "variables" in out:
-            out["variables"] = coerce_str_list(out["variables"])
-        if out.get("alternative") == "two-sided":
-            out["alternative"] = "twoSided"
-        return out
+    variables: jasp.QmlVars = Field(default_factory=list)
+    mu: jasp.QmlFloat = 0.0
