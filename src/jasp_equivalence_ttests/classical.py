@@ -54,6 +54,50 @@ class ClassicalTOSTResult(BaseModel):
     sd_ref: float
 
 
+def _goulet_smd_ci(
+    diff: float,
+    denom_sd: float,
+    d_df: float,
+    mult_lamb: float,
+    alpha: float,
+    zero_scale: float,
+) -> tuple[float, float | None, float | None]:
+    """Compute bias-corrected Hedges' g and Goulet-Pelletier & Cousineau (2018) CI
+    matching `TOSTER::t_TOST(..., bias_correction = TRUE, smd_ci = "goulet")`."""
+    if d_df > 1.0:
+        j_corr = math.exp(
+            math.lgamma(d_df / 2.0)
+            - math.log(math.sqrt(d_df / 2.0))
+            - math.lgamma((d_df - 1.0) / 2.0)
+        )
+    else:
+        j_corr = 1.0
+    d_abs = abs(diff) / denom_sd * j_corr
+    d_lambda = d_abs * mult_lamb
+    if d_df <= 0.0 or not math.isfinite(d_lambda):
+        cohend = -d_abs if diff < 0.0 else d_abs
+        return float(cohend), None, None
+
+    t_low = float(stats.nct.ppf(alpha, d_df, d_lambda))
+    t_high = float(stats.nct.ppf(1.0 - alpha, d_df, d_lambda))
+    if diff == 0.0 or d_lambda == 0.0:
+        d_low = t_low * zero_scale
+        d_high = t_high * zero_scale
+    else:
+        d_low = (t_low / d_lambda) * d_abs
+        d_high = (t_high / d_lambda) * d_abs
+
+    if diff < 0.0:
+        cohend = -d_abs
+        d_low, d_high = -d_high, -d_low
+    else:
+        cohend = d_abs
+
+    ci_lo = float(d_low) if math.isfinite(d_low) else None
+    ci_hi = float(d_high) if math.isfinite(d_high) else None
+    return float(cohend), ci_lo, ci_hi
+
+
 def _finish_tost(
     *,
     diff_for_test: float,
@@ -67,6 +111,7 @@ def _finish_tost(
     low_cohen: float,
     high_cohen: float,
     alpha: float,
+    smd_override: tuple[float, float | None, float | None] | None = None,
 ) -> ClassicalTOSTResult:
     ci_level = 1.0 - 2.0 * alpha
     t0 = diff_for_test / se_diff
@@ -87,8 +132,11 @@ def _finish_tost(
         p_high = float(stats.t.cdf(t_high, df))
 
     ci_lo_raw, ci_hi_raw = t_ci(est_raw, se_diff, df, ci_level, "two-sided")
-    est_cohen = t0 * scale_factor
-    ci_lo_d, ci_hi_d = noncentral_t_ci_for_d(t0, df, scale_factor, ci_level, "two-sided")
+    if smd_override is not None:
+        est_cohen, ci_lo_d, ci_hi_d = smd_override
+    else:
+        est_cohen = t0 * scale_factor
+        ci_lo_d, ci_hi_d = noncentral_t_ci_for_d(t0, df, scale_factor, ci_level, "two-sided")
 
     return ClassicalTOSTResult(
         t_test=float(t0),
@@ -158,6 +206,21 @@ def compute_tost_independent(
         high_raw = high_cohen * sd_ref if math.isfinite(high_cohen) else high_cohen
 
     diff = split.mean1 - split.mean2
+    v1_s, v2_s = split.sd1**2, split.sd2**2
+    if test_type == "welchs":
+        d_df_smd = (
+            ((n1 - 1) * (n2 - 1) * (v1_s + v2_s) ** 2)
+            / ((n2 - 1) * v1_s**2 + (n1 - 1) * v2_s**2)
+        )
+        ntilde = (2.0 * n1 * n2) / (n1 + n2)
+        mult_lamb = math.sqrt(ntilde / 2.0)
+    else:
+        d_df_smd = float(n1 + n2 - 2)
+        mult_lamb = math.sqrt(
+            (n1 * n2 * (v1_s + v2_s)) / (2.0 * (n2 * v1_s + n1 * v2_s))
+        )
+    zero_scale = (n1 + n2) / (math.sqrt(d_df_smd) * math.sqrt(n1 * n2))
+    smd_override = _goulet_smd_ci(diff, sd_ref, d_df_smd, mult_lamb, alpha, zero_scale)
     return _finish_tost(
         diff_for_test=diff,
         est_raw=diff,
@@ -170,6 +233,7 @@ def compute_tost_independent(
         low_cohen=low_cohen,
         high_cohen=high_cohen,
         alpha=alpha,
+        smd_override=smd_override,
     )
 
 
@@ -196,6 +260,12 @@ def compute_tost_paired(
         high_raw = high_cohen * sd_ref if math.isfinite(high_cohen) else high_cohen
 
     diff = summary.mean_diff
+    n_p = summary.n
+    d_df_smd = float(2 * n_p - 2)
+    r12 = max(-1.0 + 1e-15, min(1.0 - 1e-15, summary.r12))
+    mult_lamb = math.sqrt(n_p / (2.0 * max(1.0 - r12, 1e-15)))
+    zero_scale = (2.0 * n_p) / (math.sqrt(d_df_smd) * math.sqrt(2.0 * n_p))
+    smd_override = _goulet_smd_ci(diff, sd_ref, d_df_smd, mult_lamb, alpha, zero_scale)
     return _finish_tost(
         diff_for_test=diff,
         est_raw=diff,
@@ -208,6 +278,7 @@ def compute_tost_paired(
         low_cohen=low_cohen,
         high_cohen=high_cohen,
         alpha=alpha,
+        smd_override=smd_override,
     )
 
 
@@ -259,8 +330,10 @@ def compute_tost_one_sample(
 
     ci_level = 1.0 - 2.0 * alpha
     ci_lo_raw, ci_hi_raw = t_ci(summary.mean, se_diff, df, ci_level, "two-sided")
-    est_cohen = t0 * scale_factor
-    ci_lo_d, ci_hi_d = noncentral_t_ci_for_d(t0, df, scale_factor, ci_level, "two-sided")
+    zero_scale = (2.0 * summary.n) / (math.sqrt(df) * math.sqrt(2.0 * summary.n))
+    est_cohen, ci_lo_d, ci_hi_d = _goulet_smd_ci(
+        summary.mean - mu, sd_ref, df, math.sqrt(summary.n), alpha, zero_scale
+    )
 
     return ClassicalTOSTResult(
         t_test=float(t0),

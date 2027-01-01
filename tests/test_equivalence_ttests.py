@@ -165,18 +165,15 @@ def test_classical_independent_matches_oracle(debug_ds: jasp.Dataset, oracle: di
         assert math.isclose(got["p"], exp["p"], rel_tol=1e-10, abs_tol=1e-10)
 
     bounds_rows = nodes["equivalence_ind_bounds"].rows
-    # Bounds (low, high) and Raw CI match TOSTER to machine precision; Cohen's d CI uses exact NCT
+    # Bounds (low, high), Raw CI, and Cohen's d CI (Goulet) match TOSTER / Classic oracle
     for got, exp in zip(bounds_rows, ref["bounds"], strict=True):
         assert got["statistic"] == exp["statistic"]
         assert math.isclose(got["low"], exp["low"], rel_tol=1e-10)
         assert math.isclose(got["high"], exp["high"], rel_tol=1e-10)
     assert math.isclose(bounds_rows[1]["lower"], ref["bounds"][1]["lower"], rel_tol=1e-10)
     assert math.isclose(bounds_rows[1]["upper"], ref["bounds"][1]["upper"], rel_tol=1e-10)
-    nct_lo, nct_hi = noncentral_t_ci_for_d(
-        ref["main"][0]["t"], 98.0, math.sqrt(1 / 58 + 1 / 42), 0.90
-    )
-    assert math.isclose(bounds_rows[0]["lower"], nct_lo, rel_tol=1e-8)
-    assert math.isclose(bounds_rows[0]["upper"], nct_hi, rel_tol=1e-8)
+    assert math.isclose(bounds_rows[0]["lower"], ref["bounds"][0]["lower"], rel_tol=1e-8)
+    assert math.isclose(bounds_rows[0]["upper"], ref["bounds"][0]["upper"], rel_tol=1e-8)
 
     desc_rows = nodes["equivalence_ind_descriptives"].rows
     for got, exp in zip(desc_rows, ref["descriptives"], strict=True):

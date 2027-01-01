@@ -99,6 +99,7 @@ class PairedSummary(BaseModel):
     sd2: float
     se2: float
     n2: int
+    r12: float = 0.0
 
 
 class PriorSpec(BaseModel):
@@ -283,6 +284,11 @@ def check_and_summarize_paired(
         return None, f"The variance of the difference between '{disp1}' and '{disp2}' is equal to 0."
     mean1, sd1 = safe_mean_and_std(x, ddof=1)
     mean2, sd2 = safe_mean_and_std(y, ddof=1)
+    if sd1 > 0.0 and sd2 > 0.0:
+        r_raw = float(np.corrcoef(x, y)[0, 1])
+        r12 = max(-1.0 + 1e-15, min(1.0 - 1e-15, r_raw)) if math.isfinite(r_raw) else 0.0
+    else:
+        r12 = 0.0
     return (
         PairedSummary(
             var1=var1,
@@ -299,6 +305,7 @@ def check_and_summarize_paired(
             sd2=sd2,
             se2=sd2 / math.sqrt(n),
             n2=n,
+            r12=r12,
         ),
         None,
     )
