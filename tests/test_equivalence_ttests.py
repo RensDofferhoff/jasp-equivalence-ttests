@@ -917,3 +917,86 @@ process.stdin.on("end", () => {{
     assert summary["count"] == len(all_specs)
     assert summary["errors"] == []
     assert summary["warnings"] == []
+
+
+def test_paired_sequential_plot_exact_paired_bf_and_margin_labels(tmp_path: Path):
+    """Correlated paired data uses paired t-stat (not unpaired t_ind) and clean non-colliding sequential labels."""
+    rng = np.random.default_rng(42)
+    base = rng.normal(50.0, 9.0, size=48)
+    post = base + rng.normal(1.0, 3.0, size=48)
+    df = pl.DataFrame({"pre": base.tolist(), "post": post.tolist()})
+    ds = make_dataset(df, tmp_path / "corr_paired.arrow")
+
+    diff = base - post
+    t_paired = float(diff.mean() / (diff.std(ddof=1) / math.sqrt(len(diff))))
+    _, _, exp_in_all, exp_out_all, exp_in_out = _scipy_equivalence_bf(
+        t_paired, len(diff), None, -0.4, 0.4, "default", 0.0, 0.707, 1.0, "twoSided"
+    )
+
+    for bf_type in ("BF10", "BF01", "LogBF10"):
+        res = _run(
+            "EquivalenceBayesianPairedSamplesTTest",
+            ds,
+            {
+                "pairs": [["pre", "post"]],
+                "alternative": "twoSided",
+                "equivalenceRegion": "region",
+                "boundstype": "cohensD",
+                "lowerbound": -0.4,
+                "upperbound": 0.4,
+                "effectSizeStandardized": "default",
+                "priorWidth": 0.707,
+                "bayesFactorType": bf_type,
+                "plotSequentialAnalysis": True,
+                "plotSequentialAnalysisRobustness": False,
+            },
+        )
+        assert_valid_document(res.document)
+        main_rows = _nodes_by_id(res.document)["equivalence_bayes_paired_main"].rows
+        if bf_type == "BF10":
+            assert math.isclose(main_rows[0]["bf"], exp_in_all, rel_tol=1e-5)
+            assert math.isclose(main_rows[1]["bf"], exp_out_all, rel_tol=1e-5)
+            assert math.isclose(main_rows[2]["bf"], exp_in_out, rel_tol=1e-5)
+        elif bf_type == "BF01":
+            assert math.isclose(main_rows[2]["bf"], 1.0 / exp_in_out, rel_tol=1e-5)
+        else:
+            assert math.isclose(main_rows[2]["bf"], math.log(exp_in_out), rel_tol=1e-5)
+
+        specs = _collect_vl_specs(res.document)
+        assert len(specs) == 1
+        spec = specs[0][1]
+        datasets = spec.get("datasets", {})
+        main_panel = spec["vconcat"][1]
+        layers = main_panel["layer"]
+
+        # Verify trajectory endpoint matches table BF and evidence labels sit in right margin (outside curve)
+        text_layers = [ly for ly in layers if ly.get("mark", {}).get("type") == "text"]
+        assert len(text_layers) == 1
+        tl = text_layers[0]
+        assert tl["encoding"]["x"] == {"value": "width"}
+        assert tl["mark"]["align"] == "left"
+        assert tl["mark"]["dx"] > 0
+        assert not tl["mark"].get("clip", False)
+
+        lbl_rows = datasets[tl["data"]["name"]]
+        null_y = 0.0 if bf_type == "LogBF10" else 1.0
+        above_lbls = [r["evidence"] for r in lbl_rows if r["y"] > null_y]
+        below_lbls = [r["evidence"] for r in lbl_rows if r["y"] < null_y]
+        if bf_type == "BF01":
+            assert all("H∉" in s for s in above_lbls)
+            assert all("H∈" in s for s in below_lbls)
+        else:
+            assert all("H∈" in s for s in above_lbls)
+            assert all("H∉" in s for s in below_lbls)
+
+        line_layers = [ly for ly in layers if ly.get("mark", {}).get("type") == "line"]
+        assert len(line_layers) == 1
+        line_rows = datasets[line_layers[0]["data"]["name"]]
+        assert line_rows[-1]["n"] == 48
+        assert math.isclose(line_rows[-1]["y"], main_rows[2]["bf"], rel_tol=1e-5)
+        y_ticks = line_layers[0]["encoding"]["y"]["axis"]["values"]
+        if bf_type == "LogBF10":
+            assert all(abs(t - round(t)) < 1e-9 for t in y_ticks)
+            assert 0.0 in y_ticks
+        else:
+            assert 1.0 in y_ticks
